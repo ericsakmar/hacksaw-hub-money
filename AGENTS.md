@@ -29,6 +29,8 @@ A local-only web app that tracks the combined value of one person's accounts. `P
 - `src/core` is pure functions with no I/O. Put logic there and test it there.
 - `src/shared` holds the Zod schemas and types used by both the server and the web app.
 - Node runs the `.ts` files directly: use `.ts` in import paths, and no enums, namespaces or parameter properties.
+- The web app looks like a terminal: one monospace font at one size, square corners, colors only from the variables at the top of `style.css`.
+- Every page works from the keyboard. Give rows and controls the `data-` attributes described in `Keys.tsx`, and add new keys to its help list.
 - Never edit a migration that has shipped. Add the next number.
 - Error messages from the parser must not contain values from the file, because `inspect` prints them.
 - Dates are `YYYY-MM-DD` strings. Do date math with `src/core/dates.ts`.

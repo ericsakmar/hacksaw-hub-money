@@ -45,7 +45,7 @@ export function AccountForm({ account, methodLocked, onSaved, onCancel }: {
     <form onSubmit={submit} className="form">
       <label>
         Name
-        <input name="name" required maxLength={100} defaultValue={account?.name} autoFocus={!account} />
+        <input name="name" data-key={account ? undefined : 'i'} required maxLength={100} defaultValue={account?.name} autoFocus={!account} />
       </label>
       <label>
         Type

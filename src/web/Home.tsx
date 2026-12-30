@@ -3,6 +3,7 @@ import { addMonths, today } from '../core/dates.ts'
 import { formatCents } from '../core/money.ts'
 import { isDebt, type AccountSummary, type HistoryResponse } from '../shared/api.ts'
 import { useApi } from './api.ts'
+import { BigNumber } from './BigNumber.tsx'
 import { HistoryChart } from './Chart.tsx'
 import { fullDate, KIND_NAMES, signed } from './format.ts'
 import { Flag, Freshness, Load, UpdateLink } from './ui.tsx'
@@ -18,6 +19,7 @@ type RangeName = keyof typeof RANGES
 export function Home() {
   const accounts = useApi<AccountSummary[]>('/accounts')
   const [range, setRange] = useState<RangeName>('3M')
+  const names = Object.keys(RANGES) as RangeName[]
   const { months, words } = RANGES[range]
   const history = useApi<HistoryResponse>(`/history${months ? `?from=${addMonths(today(), -months)}` : ''}`)
 
@@ -43,13 +45,13 @@ export function Home() {
   return (
     <>
       <div className="ranges" role="group" aria-label="Date range">
-        {(Object.keys(RANGES) as RangeName[]).map((r) => (
-          <button key={r} aria-pressed={r === range} onClick={() => setRange(r)}>{r}</button>
+        {names.map((r, i) => (
+          <button key={r} data-key={i === names.indexOf(range) - 1 ? '<' : i === names.indexOf(range) + 1 ? '>' : undefined} aria-pressed={r === range} onClick={() => setRange(r)}>{r}</button>
         ))}
       </div>
       <section>
         <h1 className="label">Combined total</h1>
-        <p className="hero">{known ? formatCents(total) : '—'}</p>
+        <p className="hero">{known ? <BigNumber cents={total} cell={11} /> : '—'}</p>
         {h && hasHistory && (
           <p className="change">
             <b>{signed(h.changeCents)}</b> {words || `since ${fullDate(h.from)}`}
@@ -101,16 +103,16 @@ function AccountTable({ title, accounts }: { title: string; accounts: AccountSum
         </thead>
         <tbody>
           {accounts.map((a) => (
-            <tr key={a.id}>
+            <tr key={a.id} data-row>
               <td>
-                <a href={`#/accounts/${a.id}`} className="name">{a.name}</a>
+                <a href={`#/accounts/${a.id}`} className="name" data-open>{a.name}</a>
                 <span className="muted">
                   {[a.institution, KIND_NAMES[a.kind]].filter(Boolean).join(' · ')}
                   {a.issues > 0 && <> · <a href={`#/accounts/${a.id}`}>{a.issues} to check</a></>}
                 </span>
               </td>
               <td><Freshness account={a} /> <UpdateLink account={a} /></td>
-              <td className="num amount">
+              <td className={`num amount${(a.balanceCents ?? 0) < 0 ? ' minus' : ''}`}>
                 {a.balanceCents === null ? '—' : formatCents(a.balanceCents)}
                 {isDebt(a.kind) && (a.balanceCents ?? 0) > 0 && <span className="muted">They owe you</span>}
               </td>

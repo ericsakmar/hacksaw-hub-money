@@ -3,6 +3,7 @@ import { formatCents } from '../core/money.ts'
 import { isDebt, type AccountDetail, type ImportRecord } from '../shared/api.ts'
 import { AccountForm } from './AccountForm.tsx'
 import { api, useApi } from './api.ts'
+import { BigNumber } from './BigNumber.tsx'
 import { BalanceForm } from './BalanceForm.tsx'
 import { ago, balanceInWords, fullDate, KIND_NAMES, localDate, signed } from './format.ts'
 import { ImportFiles } from './ImportFiles.tsx'
@@ -63,7 +64,16 @@ export function AccountPage({ id }: { id: number }) {
           {[a.institution, KIND_NAMES[a.kind], a.last4 && `ends in ${a.last4}`].filter(Boolean).join(' · ')}
         </p>
         <p className="hero small">
-          {a.closedOn ? `Closed ${fullDate(a.closedOn)}` : a.balanceCents === null ? '—' : balanceInWords(a.balanceCents, debt)}
+          {a.closedOn ? (
+            `Closed ${fullDate(a.closedOn)}`
+          ) : a.balanceCents === null ? (
+            '—'
+          ) : (
+            <>
+              {debt && a.balanceCents !== 0 && <span className="muted">{a.balanceCents < 0 ? 'You owe' : 'The bank owes you'}</span>}
+              <BigNumber cents={debt ? Math.abs(a.balanceCents) : a.balanceCents} cell={7} />
+            </>
+          )}
         </p>
         <p><Freshness account={a} /></p>
         {a.notes && <p className="notes">{a.notes}</p>}
@@ -158,7 +168,7 @@ export function AccountPage({ id }: { id: number }) {
       )}
 
       <details className="settings">
-        <summary>Settings</summary>
+        <summary data-key="s">Settings</summary>
         <div className="narrow">
           <AccountForm
             account={a}

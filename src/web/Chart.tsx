@@ -33,14 +33,14 @@ export function HistoryChart({ history }: { history: HistoryResponse }) {
       <div role="img" aria-label={`Combined total from ${fullDate(history.from)} to ${fullDate(history.to)}`}>
         <ResponsiveContainer width="100%" height={280}>
           <LineChart data={days} margin={{ top: 12, right: 24, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <CartesianGrid vertical={false} stroke="var(--line)" />
             <XAxis
               dataKey="date" tickFormatter={long ? monthDate : shortDate} minTickGap={48} tickLine={false}
-              axisLine={{ stroke: 'var(--axis)' }} tick={{ fill: 'var(--ink-2)', fontSize: 12 }}
+              axisLine={{ stroke: 'var(--axis)' }} tick={{ fill: 'var(--ink-2)', fontSize: 13 }}
             />
             <YAxis
-              width={64} domain={['auto', 'auto']} tickFormatter={(v: number) => compact.format(v / 100)}
-              tickLine={false} axisLine={false} tick={{ fill: 'var(--ink-2)', fontSize: 12 }}
+              width={72} domain={['auto', 'auto']} tickFormatter={(v: number) => compact.format(v / 100)}
+              tickLine={false} axisLine={false} tick={{ fill: 'var(--ink-2)', fontSize: 13 }}
             />
             {runs.map((r) => (
               <ReferenceArea key={r.from} x1={r.from} x2={r.to} fill="var(--ink-2)" fillOpacity={0.12} />
@@ -65,9 +65,9 @@ export function HistoryChart({ history }: { history: HistoryResponse }) {
               }}
             />
             <Line
-              dataKey="cents" type="linear" stroke="var(--series)" strokeWidth={2} strokeLinejoin="round"
+              dataKey="cents" type="stepAfter" stroke="var(--series)" strokeWidth={2} strokeLinejoin="miter"
               dot={false} isAnimationActive={false}
-              activeDot={{ r: 4, fill: 'var(--series)', stroke: 'var(--surface)', strokeWidth: 2 }}
+              activeDot={{ r: 4, fill: 'var(--series)', stroke: 'var(--page)', strokeWidth: 2 }}
             />
             {events.map((e) => {
               const y = totalOn.get(e.date)
@@ -75,7 +75,7 @@ export function HistoryChart({ history }: { history: HistoryResponse }) {
               return (
                 <ReferenceDot
                   key={`${e.type}${e.accountId}`} x={e.date} y={y} r={5}
-                  fill="var(--surface)" stroke="var(--series)" strokeWidth={2}
+                  fill="var(--page)" stroke="var(--series)" strokeWidth={2}
                 />
               )
             })}

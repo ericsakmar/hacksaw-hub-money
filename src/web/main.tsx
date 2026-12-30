@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { AccountPage, NewAccountPage } from './Account.tsx'
 import { CategoriesPage } from './Categories.tsx'
 import { Home } from './Home.tsx'
+import { Keys } from './Keys.tsx'
 import './style.css'
 
 function useRoute(): string {
@@ -22,8 +23,8 @@ function useRoute(): string {
 function App() {
   const route = useRoute()
   const account = /^\/accounts\/(\d+)$/.exec(route)
-  const link = (to: string, text: string) => (
-    <a href={`#${to}`} aria-current={route === to ? 'page' : undefined}>
+  const link = (to: string, text: string, key: string) => (
+    <a href={`#${to}`} data-key={key} aria-current={route === to ? 'page' : undefined}>
       {text}
     </a>
   )
@@ -34,9 +35,9 @@ function App() {
           Hacksaw Hub Money
         </a>
         <nav>
-          {link('/', 'Home')}
-          {link('/categories', 'Categories')}
-          {link('/accounts/new', 'Add account')}
+          {link('/', 'Home', 'gh')}
+          {link('/categories', 'Categories', 'gc')}
+          {link('/accounts/new', 'Add account', 'ga')}
         </nav>
       </header>
       <main>
@@ -50,6 +51,7 @@ function App() {
           <Home />
         )}
       </main>
+      <Keys route={route} />
     </>
   )
 }

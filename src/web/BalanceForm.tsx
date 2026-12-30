@@ -40,7 +40,7 @@ export function BalanceForm({ account, onSaved }: { account: AccountSummary; onS
       <label>
         {debt ? 'Amount owed' : 'New balance'}
         <input
-          className="money" inputMode="decimal" autoComplete="off" required aria-invalid={invalid} value={typed}
+          className="money" data-key="i" inputMode="decimal" autoComplete="off" required aria-invalid={invalid} value={typed}
           onChange={(e) => {
             setTyped(e.target.value)
             setResult(null)

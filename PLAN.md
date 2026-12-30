@@ -231,6 +231,8 @@ A recorded balance is an "anchor", treated as the end-of-day balance.
 3. **Categories:** add, rename, describe and delete categories. Offers a starter set when there are none.
 4. **Add account:** the only place accounts are created. It opens the new account's page.
 
+**Style.** A terminal, drawing on Vim: Gruvbox colors (light and dark, following the system), and keys for the common actions. `?` lists them. The keys matter most for categorizing after an import: Enter opens a type-to-find picker, choosing a category moves to the next uncategorized transaction, and `.` repeats the last choice.
+
 ## API
 
 | Method and path | Purpose |

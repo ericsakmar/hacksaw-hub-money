@@ -97,7 +97,7 @@ export function ImportFiles({ account, onChange }: { account: AccountSummary; on
             {account.transactionsThrough ? <>Start your next export from <b>{shortDate(account.transactionsThrough)}</b></> : 'Export as much history as the bank allows'}
           </span>
         </p>
-        <button type="button" onClick={() => input.current?.click()}>Choose files</button>
+        <button type="button" data-key="i" onClick={() => input.current?.click()}>Choose files</button>
         <UpdateLink account={account} />
         <input
           ref={input} type="file" multiple hidden accept=".qfx,.ofx,.QFX,.OFX"
@@ -182,7 +182,7 @@ function ImportCard({ item, account, onPatch, onSave, onRemove }: {
             />
           )}
           <div className="actions">
-            <button className="primary" disabled={!isReady(item)} onClick={onSave}>
+            <button className="primary" data-key="y" disabled={!isReady(item)} onClick={onSave}>
               {status === 'saving' ? 'Importing…' : 'Import'}
             </button>
           </div>

@@ -52,7 +52,7 @@ export function CategoriesPage() {
                   </td>
                 </tr>
               ) : (
-                <tr key={c.id}>
+                <tr key={c.id} data-row>
                   <td>
                     <b>{c.name}</b>
                     {(c.description || !c.countsAsFlow) && (
@@ -64,7 +64,7 @@ export function CategoriesPage() {
                   <td className="num">{c.transactions.toLocaleString()}</td>
                   <td className="num">
                     <span className="actions end">
-                      <button className="quiet" aria-label={`Edit ${c.name}`} onClick={() => setEditing(c.id)}>Edit</button>
+                      <button className="quiet" data-open aria-label={`Edit ${c.name}`} onClick={() => setEditing(c.id)}>Edit</button>
                       <button className="quiet" aria-label={`Delete ${c.name}`} onClick={() => remove(c)}>Delete</button>
                     </span>
                   </td>
@@ -109,7 +109,7 @@ function CategoryForm({ category, onSaved, onCancel }: {
     <form onSubmit={submit} className="category-form">
       <label>
         {category ? 'Name' : 'New category'}
-        <input name="name" required maxLength={60} autoComplete="off" defaultValue={category?.name} />
+        <input name="name" data-key={category ? undefined : 'i'} autoFocus={!!category} required maxLength={60} autoComplete="off" defaultValue={category?.name} />
       </label>
       <label>
         <span>Description <span className="muted">optional</span></span>
