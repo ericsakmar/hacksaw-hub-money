@@ -4,26 +4,28 @@ import { bodyLimit } from 'hono/body-limit'
 import type { z } from 'zod'
 import { today } from '../core/dates.ts'
 import {
-  accountSchema, balancesSchema, categorizeSchema, categorySchema, dateSchema, resolutionsSchema,
+  accountSchema, balancesSchema, categorizeSchema, categorySchema, dateSchema, merchantSchema, monthSchema,
+  resolutionsSchema,
 } from '../shared/api.ts'
 import * as accounts from './accounts.ts'
 import * as categories from './categories.ts'
 import type { Db } from './db/open.ts'
 import { AppError } from './errors.ts'
 import { previewImport, saveImport, undoImport } from './imports.ts'
+import * as merchants from './merchants.ts'
 import { localOnly } from './security.ts'
+import { listTransactions, spending } from './transactions.ts'
 
 const MAX_UPLOAD = 10 * 1024 * 1024
 
 export interface AppOptions {
   db: Db
-  dir: string
   ports: number[]
   /** Folder holding the built web app. */
   webRoot?: string
 }
 
-export function createApp({ db, dir, ports, webRoot }: AppOptions): Hono {
+export function createApp({ db, ports, webRoot }: AppOptions): Hono {
   const app = new Hono()
   app.use(localOnly(ports))
   app.use(
@@ -48,15 +50,14 @@ export function createApp({ db, dir, ports, webRoot }: AppOptions): Hono {
     accounts.updateAccount(db, id, check(accountSchema, { ...accounts.getAccount(db, id), ...changes }))
     return c.json(accounts.accountDetail(db, id, today()))
   })
-  app.get('/api/accounts/:id/transactions', (c) => {
-    const limit = Math.min(positive(c.req.query('limit'), 50), 200)
-    const category = c.req.query('category')
-    return c.json(
-      accounts.listTransactions(
-        db, idParam(c), limit, positive(c.req.query('offset'), 0),
-        !category ? null : category === 'none' ? 'none' : positive(category, 0),
-      ),
-    )
+  app.get('/api/transactions', (c) => {
+    const { account, category, month, limit, offset } = c.req.query()
+    const filter = {
+      accountId: account ? positive(account, 0) : null,
+      category: !category ? null : category === 'none' ? ('none' as const) : positive(category, 0),
+      month: month ? check(monthSchema, month) : null,
+    }
+    return c.json(listTransactions(db, filter, Math.min(positive(limit, 50), 200), positive(offset, 0)))
   })
   app.patch('/api/transactions/:id', async (c) => {
     categories.categorize(db, idParam(c), (await body(c, categorizeSchema)).categoryId)
@@ -76,6 +77,30 @@ export function createApp({ db, dir, ports, webRoot }: AppOptions): Hono {
     categories.deleteCategory(db, idParam(c))
     return c.json({ ok: true })
   })
+
+  app.get('/api/merchants', (c) => c.json(merchants.listMerchants(db)))
+  app.get('/api/merchants/matches', (c) => {
+    const id = positive(c.req.query('merchant'), 0)
+    return c.json(merchants.previewMatches(db, c.req.queries('pattern') ?? [], id || null))
+  })
+  app.post('/api/merchants', async (c) => {
+    merchants.addMerchant(db, await body(c, merchantSchema))
+    return c.json({ ok: true }, 201)
+  })
+  app.patch('/api/merchants/:id', async (c) => {
+    merchants.updateMerchant(db, idParam(c), await body(c, merchantSchema))
+    return c.json({ ok: true })
+  })
+  app.delete('/api/merchants/:id', (c) => {
+    merchants.deleteMerchant(db, idParam(c))
+    return c.json({ ok: true })
+  })
+
+  app.get('/api/spending', (c) => {
+    const month = c.req.query('month')
+    return c.json(spending(db, month ? check(monthSchema, month) : null))
+  })
+
   app.post('/api/balances', async (c) => {
     accounts.saveBalances(db, await body(c, balancesSchema), today())
     return c.json({ ok: true })
@@ -105,7 +130,7 @@ export function createApp({ db, dir, ports, webRoot }: AppOptions): Hono {
     } catch {
       throw new AppError(400, 'The request was not valid.')
     }
-    const id = saveImport(db, dir, name, bytes, {
+    const id = saveImport(db, name, bytes, {
       accountId: toId(form.get('accountId')),
       resolutions: check(resolutionsSchema, resolutions),
       confirmedAccount: form.get('confirmedAccount') === 'true',

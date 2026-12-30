@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isDate } from '../core/dates.ts'
+import type { MonthFlow } from '../core/spending.ts'
 
 // Zod compiles schemas with eval by default, which the content policy blocks
 z.config({ jitless: true })
@@ -46,6 +47,15 @@ export const categorySchema = z.object({
   countsAsFlow: z.boolean().default(true),
 })
 export const categorizeSchema = z.object({ categoryId: z.int().positive().nullable() })
+
+export const merchantSchema = z.object({
+  name: z.string().trim().min(1, 'Give the merchant a name.').max(100),
+  categoryId: z.int().positive().nullable(),
+  /** Text to look for in the bank's name. */
+  patterns: z.array(z.string().max(200)).max(200),
+})
+export type MerchantInput = z.input<typeof merchantSchema>
+export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Enter a month like 2026-12.')
 
 /** Offered when there are no categories yet. "Transfer" is built in. */
 export const STARTER_CATEGORIES = [
@@ -98,7 +108,7 @@ export interface ImportRecord {
   startOn: string | null
   endOn: string | null
   transactions: number
-  /** Transactions with a category that undoing this import would remove. */
+  /** Transactions I categorized by hand that undoing this import would remove. */
   categorized: number
 }
 
@@ -149,10 +159,19 @@ export interface Transaction {
   memo: string | null
   type: string | null
   categoryId: number | null
+  /** Who set the category. Null when nothing has. */
+  categorySource: 'manual' | 'rule' | 'kev' | 'llm' | null
+  merchantId: number | null
+  merchantName: string | null
+  accountName: string
+  /** The part of the bank's name that probably identifies the merchant. */
+  suggestedPattern: string
 }
 
 export interface TransactionPage {
   total: number
+  /** The sum of every match, not only this page. */
+  cents: number
   transactions: Transaction[]
 }
 
@@ -164,4 +183,28 @@ export interface Category {
   countsAsFlow: boolean
   /** How many transactions use it. */
   transactions: number
+}
+
+export interface Merchant {
+  id: number
+  name: string
+  categoryId: number | null
+  patterns: string[]
+  transactions: number
+}
+export interface Merchants {
+  merchants: Merchant[]
+  /** Bank names with no merchant yet, grouped by what they seem to share, most used first. */
+  unnamed: { pattern: string; name: string; example: string; transactions: number; cents: number }[]
+  unnamedTotal: number
+}
+export interface MerchantMatches {
+  transactions: number
+  names: { name: string; transactions: number }[]
+  moreNames: number
+}
+
+export interface Spending extends MonthFlow {
+  /** Null when there are no transactions yet. */
+  month: string | null
 }

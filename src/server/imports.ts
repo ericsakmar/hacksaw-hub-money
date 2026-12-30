@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { daysBetween } from '../core/dates.ts'
 import { parseQfx, type QfxFile, type QfxTransaction } from '../core/qfx/parse.ts'
 import { QfxError } from '../core/qfx/sgml.ts'
 import type { Conflict, ImportPreview, Resolution } from '../shared/api.ts'
 import { getAccount } from './accounts.ts'
 import { copyCategory } from './categories.ts'
-import { ORIGINALS_DIR, type Db } from './db/open.ts'
+import type { Db } from './db/open.ts'
 import { AppError } from './errors.ts'
+import { applyMerchants } from './merchants.ts'
 
 interface ExistingRow {
   id: number
@@ -177,7 +176,7 @@ export interface SaveOptions {
   confirmedAccount: boolean
 }
 
-export function saveImport(db: Db, dir: string, fileName: string, bytes: Uint8Array, options: SaveOptions): number {
+export function saveImport(db: Db, fileName: string, bytes: Uint8Array, options: SaveOptions): number {
   const { accountId, resolutions } = options
   importAccount(db, accountId)
   const file = parse(bytes)
@@ -188,9 +187,6 @@ export function saveImport(db: Db, dir: string, fileName: string, bytes: Uint8Ar
   if (previous && file.last4 && previous !== file.last4 && !options.confirmedAccount) {
     throw new AppError(409, `This file ends in ${file.last4}, but the account's last import ended in ${previous}.`)
   }
-
-  // Written first: a leftover copy is harmless, but an import without its original isn't.
-  writeFileSync(join(dir, ORIGINALS_DIR, `${hash}.qfx`), bytes, { mode: 0o600 })
 
   return db.transaction(() => {
     const now = new Date().toISOString()
@@ -227,6 +223,7 @@ export function saveImport(db: Db, dir: string, fileName: string, bytes: Uint8Ar
       }
       if (choice === 'old') replace.run(existing.id, id)
     }
+    applyMerchants(db)
     if (file.balance) {
       db.prepare(
         'INSERT INTO balances (account_id, as_of, amount_cents, import_id, recorded_at) VALUES (?, ?, ?, ?, ?)',
@@ -236,7 +233,7 @@ export function saveImport(db: Db, dir: string, fileName: string, bytes: Uint8Ar
   })()
 }
 
-/** Removes an import and whatever only it brought in. The saved original stays. */
+/** Removes an import and whatever only it brought in. */
 export function undoImport(db: Db, id: number): void {
   db.transaction(() => {
     if (!db.prepare('SELECT 1 FROM imports WHERE id = ?').get(id)) {

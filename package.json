@@ -14,10 +14,13 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "inspect": "node src/server/cli/inspect.ts",
-    "backup": "node src/server/cli/backup.ts"
+    "backup": "node src/server/cli/backup.ts",
+    "chat": "node src/server/cli/chat.ts",
+    "mcp": "node src/server/cli/mcp.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "better-sqlite3": "^13.2.0",
     "hono": "^5.0.7",
     "react": "^19.3.1",
@@ -27,6 +30,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",

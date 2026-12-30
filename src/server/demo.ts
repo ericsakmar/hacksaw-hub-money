@@ -8,6 +8,9 @@ import type { Db } from './db/open.ts'
 
 const DAYS = 180
 
+/** One shop, the way banks really list it. The last needs linking by hand. */
+const COFFEE = ['CORNER COFFEE #123 SPRINGFIELD OH', 'CORNER COFFEE #456 SHELBYVILLE OH', 'SQ *CORNER COFFEE', 'CRNR CFE ONLINE ORDER']
+
 interface Entry {
   date: string
   cents: number
@@ -57,10 +60,10 @@ export function sampleFiles(today: string): { name: string; content: string }[] 
     }
     if (day === 28) savings.push({ date, cents: between(2900, 3600), name: 'INTEREST PAID', type: 'INT' })
 
-    if (i % 6 === 2) charge(between(5400, 14200), 'GREEN BASKET MARKET')
-    if (next() < 0.4) charge(between(425, 1150), 'CORNER COFFEE')
+    if (i % 6 === 2) charge(between(5400, 14200), `GREEN BASKET MARKET ${between(10, 14)}`)
+    if (next() < 0.4) charge(between(425, 1150), COFFEE[between(0, 3)]!)
     if (next() < 0.18) charge(between(1800, 7600), ['NOODLE HOUSE', 'TACO PALACE', 'THE EXAMPLE DINER'][between(0, 2)]!)
-    if (i % 11 === 7) charge(between(3100, 5200), 'FILL-R-UP FUEL')
+    if (i % 11 === 7) charge(between(3100, 5200), `FILL-R-UP FUEL ${between(1000, 9999)}`)
     if (day === 5) charge(1599, 'MADE UP STREAMING')
     if (i === 95) charge(48640, 'IMAGINARY AIRLINES')
   }

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { friendlyName } from '../core/merchants.ts'
 import type { Category, Transaction, TransactionPage } from '../shared/api.ts'
 import { api, useApi } from './api.ts'
 import { CategoryPicker } from './CategoryPicker.tsx'
 import { shortDate, signed } from './format.ts'
 import { isTaken, nextTodo } from './Keys.tsx'
+import { MerchantEditor } from './MerchantEditor.tsx'
 import { Load, Notice } from './ui.tsx'
 
 const PAGE = 50
@@ -11,22 +13,32 @@ const PAGE = 50
 /** The last category picked, for repeating. Undefined until there is one. */
 let lastPicked: number | null | undefined
 
-export function Transactions({ accountId, onCategorized }: { accountId: number; onCategorized: () => void }) {
+/** One account's transactions, or one month and category from every account. */
+export function Transactions({ accountId, month, category, onChanged }: {
+  accountId?: number
+  month?: string
+  category?: string
+  onChanged?: () => void
+}) {
   const [offset, setOffset] = useState(0)
   /** 'all', 'none' for uncategorized, or a category's id. */
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(category ?? 'all')
   const categoryList = useApi<Category[]>('/categories')
-  const page = useApi<TransactionPage>(
-    `/accounts/${accountId}/transactions?limit=${PAGE}&offset=${offset}${filter === 'all' ? '' : `&category=${filter}`}`,
-  )
+  const query = new URLSearchParams({ limit: String(PAGE), offset: String(offset) })
+  if (accountId) query.set('account', String(accountId))
+  if (month) query.set('month', month)
+  if (filter !== 'all') query.set('category', filter)
+  const page = useApi<TransactionPage>(`/transactions?${query}`)
   // Rows I've changed stay on screen, even when they no longer match the filter
   const [changed, setChanged] = useState<Record<number, number | null>>({})
+  /** The transaction whose merchant I'm naming. */
+  const [naming, setNaming] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (isTaken(e)) return
-      if (e.key === 'f') {
+      if (e.key === 'f' && !category) {
         setFilter(filter === 'all' ? 'none' : 'all')
         setOffset(0)
       }
@@ -54,18 +66,27 @@ export function Transactions({ accountId, onCategorized }: { accountId: number; 
     setChanged((all) => ({ ...all, [t.id]: categoryId }))
     try {
       await api('PATCH', `/transactions/${t.id}`, { categoryId })
-      onCategorized()
+      onChanged?.()
     } catch (e) {
       setChanged((all) => ({ ...all, [t.id]: before }))
       setError((e as Error).message)
     }
   }
 
+  async function merchantSaved() {
+    setNaming(null)
+    // Any number of rows may have left the filter
+    if (filter !== 'all') setOffset(0)
+    await page.reload()
+    setChanged({})
+    onChanged?.()
+  }
+
   return (
     <section>
       <div className="heading">
         <h2>Transactions <span className="muted">{total.toLocaleString()}</span></h2>
-        {(total > 0 || filter !== 'all') && (
+        {!category && (total > 0 || filter !== 'all') && (
           <select aria-label="Show" value={filter} onChange={(e) => { setFilter(e.target.value); setOffset(0) }}>
             <option value="all">All categories</option>
             <option value="none">Uncategorized</option>
@@ -78,7 +99,8 @@ export function Transactions({ accountId, onCategorized }: { accountId: number; 
       )}
       {rows.length > 0 && categories.length > 1 && (
         <p className="keys-hint">
-          <kbd>Enter</kbd> pick a category <kbd>.</kbd> repeat the last one <kbd>f</kbd> only uncategorized <kbd>?</kbd> all keys
+          <kbd>Enter</kbd> category <kbd>.</kbd> repeat <kbd>m</kbd> merchant{' '}
+          {!category && <><kbd>f</kbd> uncategorized </>}<kbd>?</kbd> all keys
         </p>
       )}
       {error && <Notice kind="error">{error}</Notice>}
@@ -91,16 +113,42 @@ export function Transactions({ accountId, onCategorized }: { accountId: number; 
           </thead>
           <tbody>
             {rows.map((t) => {
-              const about = `${t.name ?? 'transaction'} on ${shortDate(t.postedOn)}`
+              const bankName = t.name ?? t.memo
+              const about = `${t.merchantName ?? bankName ?? 'transaction'} on ${shortDate(t.postedOn)}`
               return (
-                <tr key={t.id} data-row={t.id} data-todo={t.categoryId === null || undefined}>
-                  <td className="date">{shortDate(t.postedOn)}</td>
-                  <td>{t.name ?? t.type ?? '—'}{t.memo && t.memo !== t.name && <span className="muted">{t.memo}</span>}</td>
-                  <td>
-                    <CategoryPicker categories={categories} value={t.categoryId} about={about} onPick={(id) => categorize(t, id)} />
-                  </td>
-                  <td className={`num ${t.cents < 0 ? '' : 'plus'}`}>{signed(t.cents)}</td>
-                </tr>
+                <Fragment key={t.id}>
+                  <tr data-row={t.id} data-todo={t.categoryId === null || undefined}>
+                    <td className="date">{shortDate(t.postedOn)}</td>
+                    <td>
+                      {bankName ? (
+                        <button
+                          className="bare" data-key="m" title={t.merchantName ? `The bank calls it ${bankName}` : 'Name this merchant'}
+                          onClick={() => setNaming(t.id)}
+                        >
+                          {t.merchantName ?? bankName}
+                        </button>
+                      ) : (
+                        (t.type ?? '—')
+                      )}
+                      {!t.merchantName && t.name && t.memo && t.memo !== t.name && <span className="muted">{t.memo}</span>}
+                      {!accountId && <span className="muted">{t.accountName}</span>}
+                    </td>
+                    <td>
+                      <CategoryPicker categories={categories} value={t.categoryId} about={about} onPick={(id) => categorize(t, id)} />
+                    </td>
+                    <td className={`num ${t.cents < 0 ? '' : 'plus'}`}>{signed(t.cents)}</td>
+                  </tr>
+                  {naming === t.id && (
+                    <tr>
+                      <td colSpan={4}>
+                        <MerchantEditor
+                          merchantId={t.merchantId} onSaved={merchantSaved} onCancel={() => setNaming(null)}
+                          start={{ name: friendlyName(t.suggestedPattern), pattern: t.suggestedPattern, categoryId: t.categoryId }}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               )
             })}
           </tbody>

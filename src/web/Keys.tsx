@@ -5,22 +5,25 @@ import { useEffect, useRef } from 'react'
  *   data-row        a table row the cursor can sit on
  *   data-todo       a row that still needs attention
  *   data-open       what Enter clicks inside the cursor's row
- *   data-key="x"    pressing x clicks this, or focuses it if it's a field
+ *   data-key="x"    pressing x clicks this, or focuses it if it's a field. The cursor's row comes first
  */
 const KEYS: [string, string][] = [
   ['j  k', 'Move down or up'],
   ['gg  G', 'First row, last row'],
   ['Enter', "Open the row, or pick a transaction's category"],
   ['.', 'Use the last category you picked again'],
+  ['m', "Name a transaction's merchant, and set a category for all of its transactions"],
   ['f', 'Show only uncategorized transactions, or all of them'],
   ['n  N', 'Older or newer transactions'],
   ['i', 'Import files, or type in a balance or name'],
   ['y', 'Import the file you previewed'],
   ['Esc', 'Leave a field'],
-  ['<  >', 'Shorter or longer chart range'],
+  ['<  >', 'Shorter or longer chart range, or the month before or after'],
+  ['-', 'Back from a category to its month'],
   ['s', "Show or hide an account's settings"],
   ['h', 'Back to Home'],
-  ['gh  gc  ga', 'Go to Home, Categories, Add account'],
+  ['gh  gs  gm', 'Go to Home, Spending, Merchants'],
+  ['gc  ga', 'Go to Categories, Add account'],
   ['?', 'Show or hide this list'],
 ]
 
@@ -89,7 +92,8 @@ export function Keys({ route }: { route: string }) {
       else if (command !== 'Escape') {
         // These change the list, so start again at the top
         if (['n', 'N', 'f', 'y'].includes(command)) cursors.current.set(route, 0)
-        activate(document.querySelector<HTMLElement>(`[data-key="${CSS.escape(command)}"]:not(:disabled)`))
+        const control = `[data-key="${CSS.escape(command)}"]:not(:disabled)`
+        activate(rows[cursor]?.querySelector<HTMLElement>(control) ?? document.querySelector<HTMLElement>(control))
       }
     }
 
@@ -126,13 +130,14 @@ export function Keys({ route }: { route: string }) {
     const observer = new MutationObserver(show)
     observer.observe(main, { childList: true, subtree: true })
     document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('click', onClick)
+    // Before the page reacts, because a click can replace what was clicked
+    document.addEventListener('click', onClick, true)
     document.addEventListener('next-todo', onNextTodo)
     show()
     return () => {
       observer.disconnect()
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('click', onClick)
+      document.removeEventListener('click', onClick, true)
       document.removeEventListener('next-todo', onNextTodo)
     }
   }, [route])

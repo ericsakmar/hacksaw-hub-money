@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { addDays, today } from '../core/dates.ts'
-import type { AccountDetail, AccountInput, Category, HistoryResponse, ImportPreview, TransactionPage } from '../shared/api.ts'
+import type {
+  AccountDetail, AccountInput, Category, HistoryResponse, ImportPreview, Merchants, MerchantMatches, Spending,
+  TransactionPage,
+} from '../shared/api.ts'
 import { createApp } from './app.ts'
 import { migrate, openDb, type Db } from './db/open.ts'
 
@@ -16,7 +19,7 @@ let app: ReturnType<typeof createApp>
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'hhm-test-'))
   db = openDb(dir)
-  app = createApp({ db, dir, ports: [4823] })
+  app = createApp({ db, ports: [4823] })
 })
 afterEach(() => {
   db.close()
@@ -50,7 +53,7 @@ const importFile = (accountId: number, fixture: string, fields = {}, edit?: (s: 
 const preview = async (fixture: string, accountId: number, edit?: (s: string) => string) =>
   (await call<ImportPreview>('POST', '/api/imports/preview', form(fixture, { accountId: String(accountId) }, edit))).data
 const detail = async (id: number) => (await call<AccountDetail>('GET', `/api/accounts/${id}`)).data
-const listed = async (id: number) => (await call<TransactionPage>('GET', `/api/accounts/${id}/transactions`)).data
+const listed = async (id: number) => (await call<TransactionPage>('GET', `/api/transactions?account=${id}`)).data
 async function totals(from: string, to: string) {
   const { data } = await call<HistoryResponse>('GET', `/api/history?from=${from}&to=${to}`)
   return Object.fromEntries(data.days.map((d) => [d.date, d.cents]))
@@ -83,7 +86,7 @@ describe('local security', () => {
 
 test('migrations run once', () => {
   migrate(db)
-  expect(db.pragma('user_version', { simple: true })).toBe(1)
+  expect(db.pragma('user_version', { simple: true })).toBe(2)
   expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
   expect(db.prepare('SELECT name FROM categories').pluck().all()).toEqual(['Transfer'])
 })
@@ -145,7 +148,7 @@ describe('imports', () => {
     expect(await totals('2026-12-24', '2026-12-28')).toEqual({
       '2026-12-24': null, '2026-12-25': 164317, '2026-12-26': 163642, '2026-12-27': 154317, '2026-12-28': 254317,
     })
-    expect(readdirSync(join(dir, 'originals'))).toHaveLength(1)
+    expect(readdirSync(dir)).toEqual(['money.db']) // the file itself isn't kept
     expect(await detail(id)).toMatchObject({ last4: '1111', transactionsThrough: '2026-12-28', balanceAsOf: '2026-12-28' })
   })
 
@@ -313,7 +316,7 @@ describe('categories', () => {
     expect(source(coffee.id)).toBe('manual')
     expect((await list()).map((c) => c.transactions)).toEqual([1, 0])
     const count = async (c: unknown) =>
-      (await call<TransactionPage>('GET', `/api/accounts/${id}/transactions?category=${c}`)).data.total
+      (await call<TransactionPage>('GET', `/api/transactions?account=${id}&category=${c}`)).data.total
     expect([await count(food), await count('none')]).toEqual([1, 2])
 
     await categorize(coffee.id, null)
@@ -350,5 +353,118 @@ describe('categories', () => {
     await call('DELETE', `/api/imports/${imports[1]!.id}`)
     expect((await row(id, 100000)).categoryId).toBe(food)
     expect((await list())[0]!.transactions).toBe(1)
+  })
+})
+
+describe('merchants', () => {
+  const list = async () => (await call<Merchants>('GET', '/api/merchants')).data
+  const add = (name: string, patterns: string[], categoryId: number | null = null) =>
+    call<{ error?: string }>('POST', '/api/merchants', { name, patterns, categoryId })
+  const row = async (cents: number) => (await listed(id)).transactions.find((t) => t.cents === cents)!
+  const newCategory = async (name: string) => {
+    await call('POST', '/api/categories', { name })
+    return (await call<Category[]>('GET', '/api/categories')).data.find((c) => c.name === name)!.id
+  }
+  let id: number
+  let food: number
+  beforeEach(async () => {
+    id = await newAccount()
+    await importFile(id, 'checking-ofx1.qfx')
+    food = await newCategory('Food')
+  })
+
+  test('names and categorizes past and future transactions, keeping the bank name', async () => {
+    await add('The Grocer', ['Example Grocery'], food)
+    expect(await row(-9325)).toMatchObject({ merchantName: 'The Grocer', name: 'EXAMPLE GROCERY', categoryId: food })
+    await add('Pharmacy', ['example pharmacy'], food)
+    await importFile(id, 'checking-overlap.qfx')
+    expect(await row(-2317)).toMatchObject({ merchantName: 'Pharmacy', categoryId: food })
+    expect((await list()).merchants.map((m) => [m.name, m.transactions])).toEqual([['Pharmacy', 1], ['The Grocer', 1]])
+  })
+
+  test('never changes a category picked by hand, even an empty one', async () => {
+    const fun = await newCategory('Fun')
+    await call('PATCH', `/api/transactions/${(await row(-9325)).id}`, { categoryId: fun })
+    await call('PATCH', `/api/transactions/${(await row(-675)).id}`, { categoryId: null })
+    await add('Everything', ['EXAMPLE', 'CORNER'], food)
+    expect([(await row(-9325)).categoryId, (await row(-675)).categoryId, (await row(100000)).categoryId]).toEqual([fun, null, food])
+    // Only what I did by hand would be lost by an undo
+    expect((await detail(id)).imports[0]!.categorized).toBe(1)
+  })
+
+  test('adding to an existing name links them together', async () => {
+    await add('Shop', ['EXAMPLE GROCERY'], food)
+    await add('shop', ['CORNER COFFEE & TEA'])
+    expect((await list()).merchants).toMatchObject([
+      { name: 'Shop', categoryId: food, patterns: ['CORNER COFFEE & TEA', 'EXAMPLE GROCERY'], transactions: 2 },
+    ])
+    expect(await add('Other', ['example grocery'])).toMatchObject({ status: 409, data: { error: expect.stringContaining('Shop') } })
+    expect((await add('Empty', [' * '])).status).toBe(400)
+  })
+
+  test('editing and deleting update its transactions', async () => {
+    await add('Shop', ['EXAMPLE'], food)
+    await add('Work', ['EXAMPLE PAYROLL']) // longer, so it wins
+    expect((await row(100000)).merchantName).toBe('Work')
+    const [shop, work] = (await list()).merchants
+    await call('PATCH', `/api/merchants/${shop!.id}`, { name: 'Coffee', patterns: ['CORNER COFFEE'], categoryId: food })
+    expect(await row(-9325)).toMatchObject({ merchantName: null, categoryId: null })
+    expect(await row(-675)).toMatchObject({ merchantName: 'Coffee', categoryId: food })
+    expect((await call('PATCH', `/api/merchants/${shop!.id}`, { name: 'work', patterns: ['X'], categoryId: null })).status).toBe(409)
+    await call('DELETE', `/api/merchants/${shop!.id}`)
+    await call('DELETE', `/api/merchants/${work!.id}`)
+    expect(await row(-675)).toMatchObject({ merchantName: null, categoryId: null })
+    expect(rows('merchant_aliases')).toBe(0)
+  })
+
+  test('deleting a category leaves the merchant', async () => {
+    await add('Shop', ['EXAMPLE GROCERY'], food)
+    await call('DELETE', `/api/categories/${food}`)
+    expect((await list()).merchants[0]).toMatchObject({ name: 'Shop', categoryId: null })
+    expect((await row(-9325)).categoryId).toBeNull()
+  })
+
+  test('suggests names, and previews what a pattern would match', async () => {
+    await add('Shop', ['EXAMPLE GROCERY'])
+    const { unnamed, unnamedTotal } = await list()
+    expect(unnamedTotal).toBe(2)
+    expect(unnamed).toContainEqual({ pattern: 'EXAMPLE PAYROLL', name: 'Example Payroll', example: 'EXAMPLE PAYROLL', transactions: 1, cents: 100000 })
+    const { data } = await call<MerchantMatches>('GET', '/api/merchants/matches?pattern=example&pattern=')
+    expect(data).toEqual({ transactions: 1, names: [{ name: 'EXAMPLE PAYROLL', transactions: 1 }], moreNames: 0 })
+  })
+})
+
+describe('spending', () => {
+  const get = async (month = '') => (await call<Spending>('GET', `/api/spending?month=${month}`)).data
+
+  test('adds up by hand, leaving out transfers and unused versions', async () => {
+    expect(await get()).toEqual({ month: null, spent: [], earned: [], months: [] })
+    const id = await newAccount()
+    await importFile(id, 'checking-ofx1.qfx')
+    const old = JSON.stringify({ [JSON.stringify(['1002', '2026-12-27', -4000])]: 'old' })
+    await importFile(id, 'reused-fitid.qfx', { resolutions: old })
+    let s = await get()
+    expect(s).toMatchObject({
+      month: '2026-12',
+      spent: [{ name: 'Uncategorized', cents: 675 + 9325, transactions: 2 }],
+      earned: [{ name: 'Uncategorized', cents: 100000 }],
+      months: [{ month: '2026-12', spentCents: 10000, earnedCents: 100000 }],
+    })
+    const transfer = (await call<Category[]>('GET', '/api/categories')).data[0]!
+    const pay = (await listed(id)).transactions.find((t) => t.cents === 100000)!
+    await call('PATCH', `/api/transactions/${pay.id}`, { categoryId: transfer.id })
+    s = await get('2026-12')
+    expect(s.earned).toEqual([])
+    expect((await get('2026-11')).spent).toEqual([])
+    expect((await call('GET', '/api/spending?month=2026-13')).status).toBe(400)
+  })
+
+  test('lists one month across accounts', async () => {
+    await importFile(await newAccount(), 'checking-ofx1.qfx')
+    await importFile(await newAccount({ name: 'Card', kind: 'credit' }), 'card-positive-owed.qfx')
+    const { data } = await call<TransactionPage>('GET', '/api/transactions?month=2026-12&category=none')
+    expect(data.total).toBe(6)
+    expect(new Set(data.transactions.map((t) => t.accountName))).toEqual(new Set(['Everyday', 'Card']))
+    expect((await call<TransactionPage>('GET', '/api/transactions?month=2026-11')).data.total).toBe(0)
   })
 })

@@ -43,48 +43,52 @@ export function Home() {
   const hasHistory = h?.days.some((d) => d.cents !== null)
 
   return (
-    <>
-      <div className="ranges" role="group" aria-label="Date range">
-        {names.map((r, i) => (
-          <button key={r} data-key={i === names.indexOf(range) - 1 ? '<' : i === names.indexOf(range) + 1 ? '>' : undefined} aria-pressed={r === range} onClick={() => setRange(r)}>{r}</button>
-        ))}
+    <div className="columns home">
+      <div className="stack">
+        <div className="ranges" role="group" aria-label="Date range">
+          {names.map((r, i) => (
+            <button key={r} data-key={i === names.indexOf(range) - 1 ? '<' : i === names.indexOf(range) + 1 ? '>' : undefined} aria-pressed={r === range} onClick={() => setRange(r)}>{r}</button>
+          ))}
+        </div>
+        <section>
+          <h1 className="label">Combined total</h1>
+          <p className="hero">{known ? <BigNumber cents={total} cell={11} /> : '—'}</p>
+          {h && hasHistory && (
+            <p className="change">
+              <b>{signed(h.changeCents)}</b> {words || `since ${fullDate(h.from)}`}
+              {h.events.length > 0 && <span className="muted"> (not counting accounts added or closed)</span>}
+            </p>
+          )}
+          {stale > 0 && (
+            <p>
+              <Flag>{stale === 1 ? '1 account needs' : `${stale} accounts need`} an update</Flag>
+            </p>
+          )}
+          {history.error && <Load error={history.error} />}
+          {h && (
+            <div className={history.loading ? 'reloading' : undefined}>
+              {hasHistory ? <HistoryChart history={h} /> : <p className="muted">No balances in this range yet.</p>}
+            </div>
+          )}
+        </section>
       </div>
-      <section>
-        <h1 className="label">Combined total</h1>
-        <p className="hero">{known ? <BigNumber cents={total} cell={11} /> : '—'}</p>
-        {h && hasHistory && (
-          <p className="change">
-            <b>{signed(h.changeCents)}</b> {words || `since ${fullDate(h.from)}`}
-            {h.events.length > 0 && <span className="muted"> (not counting accounts added or closed)</span>}
-          </p>
+      <div className="stack">
+        <AccountTable title="What you have" accounts={open.filter((a) => !isDebt(a.kind))} />
+        <AccountTable title="What you owe" accounts={open.filter((a) => isDebt(a.kind))} />
+        {closed.length > 0 && (
+          <details className="closed">
+            <summary>Closed accounts ({closed.length})</summary>
+            <ul>
+              {closed.map((a) => (
+                <li key={a.id}>
+                  <a href={`#/accounts/${a.id}`}>{a.name}</a> <span className="muted">closed {fullDate(a.closedOn!)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
-        {stale > 0 && (
-          <p>
-            <Flag>{stale === 1 ? '1 account needs' : `${stale} accounts need`} an update</Flag>
-          </p>
-        )}
-        {history.error && <Load error={history.error} />}
-        {h && (
-          <div className={history.loading ? 'reloading' : undefined}>
-            {hasHistory ? <HistoryChart history={h} /> : <p className="muted">No balances in this range yet.</p>}
-          </div>
-        )}
-      </section>
-      <AccountTable title="What you have" accounts={open.filter((a) => !isDebt(a.kind))} />
-      <AccountTable title="What you owe" accounts={open.filter((a) => isDebt(a.kind))} />
-      {closed.length > 0 && (
-        <details className="closed">
-          <summary>Closed accounts ({closed.length})</summary>
-          <ul>
-            {closed.map((a) => (
-              <li key={a.id}>
-                <a href={`#/accounts/${a.id}`}>{a.name}</a> <span className="muted">closed {fullDate(a.closedOn!)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
+      </div>
+    </div>
   )
 }
 

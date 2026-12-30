@@ -2,13 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { today } from '../../core/dates.ts'
+import { DEMO_PORT, DEMO_PREFIX } from '../config.ts'
 import { openDb } from '../db/open.ts'
 import { sampleFiles, seedCategories, seedManualAccounts } from '../demo.ts'
 
 // Never the real data folder, whatever DATA_DIR says, and a port of its own.
-const dir = mkdtempSync(join(tmpdir(), 'hacksaw-hub-money-demo-'))
+const dir = mkdtempSync(join(tmpdir(), DEMO_PREFIX))
 process.env.DATA_DIR = dir
-process.env.PORT = '4825'
+process.env.PORT = String(DEMO_PORT)
 delete process.env.DEV_WEB_PORT
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
 

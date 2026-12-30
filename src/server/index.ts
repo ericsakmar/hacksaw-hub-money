@@ -9,7 +9,7 @@ const dir = dataDir()
 const webRoot = join(import.meta.dirname, '../../dist')
 const dev = !!process.env.DEV_WEB_PORT
 const db = openDb(dir)
-const app = createApp({ db, dir, ports: allowedPorts(), webRoot: existsSync(webRoot) ? webRoot : undefined })
+const app = createApp({ db, ports: allowedPorts(), webRoot: existsSync(webRoot) ? webRoot : undefined })
 
 const server = serve({ fetch: app.fetch, hostname: HOST, port: port() }, () => {
   console.log(`Data folder: ${dir}`)

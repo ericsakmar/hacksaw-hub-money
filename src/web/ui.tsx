@@ -15,7 +15,7 @@ export function Notice({ kind = 'warning', children }: { kind?: 'warning' | 'err
 export function Flag({ children }: { children: ReactNode }) {
   return (
     <span className="flag">
-      <span aria-hidden="true">▲</span> {children}
+      <span className="mark" aria-hidden="true">!</span> {children}
     </span>
   )
 }

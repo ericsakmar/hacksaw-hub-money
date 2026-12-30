@@ -20,7 +20,7 @@ test.each(['2026-12-30', '2028-02-29'])('the sample files import cleanly on %s',
     })
     const bytes = new TextEncoder().encode(content)
     expect(previewImport(db, name, bytes, accountId)).toMatchObject({ warnings: [], conflicts: [] })
-    saveImport(db, dir, name, bytes, { accountId, resolutions: {}, confirmedAccount: false })
+    saveImport(db, name, bytes, { accountId, resolutions: {}, confirmedAccount: false })
     const a = accountDetail(db, accountId, today)
     expect(a).toMatchObject({ issues: 0, stale: false, balanceAsOf: today })
     expect(Math.sign(a.balanceCents!)).toBe(kind === 'credit' ? -1 : 1)

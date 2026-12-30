@@ -16,6 +16,13 @@ export function shortDate(date: string): string {
 export const fullDate = (date: string) => withYear.format(toDate(date))
 export const monthDate = (date: string) => monthYear.format(toDate(date))
 
+/** A YYYY-MM month as "December 2026" or "Dec 2026". */
+export const monthName = (month: string, style: 'long' | 'short' = 'long') =>
+  utc({ month: style, year: 'numeric' }).format(toDate(`${month}-01`))
+
+/** "1 transaction" or "1,204 transactions". */
+export const count = (n: number, noun: string) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`
+
 export function ago(date: string): string {
   const days = daysBetween(date, today())
   if (days <= 0) return 'today'

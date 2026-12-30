@@ -7,7 +7,7 @@ A local-only web app that shows the combined value of all my accounts, with hist
 ## Rules that don't bend
 
 1. **Local only.** The server listens on `127.0.0.1`. No analytics, CDN assets, remote fonts or other outbound requests.
-2. **Real data stays out of the repo.** The database and imported files live in `DATA_DIR` (default `~/.hacksaw-hub-money`). Tests use made-up fixtures only.
+2. **Real data stays out of the repo.** The database lives in `DATA_DIR` (default `~/.hacksaw-hub-money`). Tests use made-up fixtures only.
 3. **Claude Code never reads `DATA_DIR` or a real QFX file.** If a real file breaks the parser, use the masked output of `npm run inspect` (Phase 1). When Claude Code runs the app, it sets `DATA_DIR` to a temporary folder.
 4. **Bank data is never edited.** Merchants and categories sit beside it.
 5. **My choices win.** Nothing automated overwrites a value marked `manual`.
@@ -23,9 +23,11 @@ A local-only web app that shows the combined value of all my accounts, with hist
 - Combined total, account list and history chart
 - Clear dates everywhere: when each balance was true, and when I last updated it
 - Transaction list, where I can set a category
+- Merchants with my own name and a category for all of their transactions
+- Spending and income by category and month
 - Database backup command
 
-**Out for now:** tags (one category per transaction is enough, and it adds up; the empty tables stay in case), merchant cleanup and spending reports (phases 7 and 8), Kev, LLM questions, automatic syncing, investment QFX files, login, phone access.
+**Out for now:** tags (one category per transaction is enough, and it adds up; the empty tables stay in case), Kev, automatic syncing, investment QFX files, login, phone access.
 
 ## Stack
 
@@ -154,6 +156,12 @@ CREATE TABLE transaction_tags (
 ) STRICT;
 ```
 
+Migration 2 adds the category a merchant gives its transactions:
+
+```sql
+ALTER TABLE merchants ADD COLUMN category_id INTEGER REFERENCES categories(id);
+```
+
 - Run `PRAGMA foreign_keys = ON` on every connection.
 - Dates are `YYYY-MM-DD` text. `recorded_at` and `imported_at` are UTC timestamps.
 - Every account shows two dates, both calculated: "Balance as of" (newest `balances.as_of`) and "Imported" or "Entered" (when I last did it). A file imported today can hold an older balance.
@@ -182,21 +190,37 @@ CREATE TABLE transaction_tags (
 
 If the file has `INVSTMTMSGSRSV1`, say that investment files aren't supported yet and suggest a manual balance.
 
-**Choosing the account.** I import from the account's own page, so there's nothing to choose. Warn if the file's last 4 digits match a different account. If they differ from this account's last import, ask me to confirm (a replaced card has a new number). Full account numbers never reach the database or interface, but the saved originals still contain them.
+**Choosing the account.** I import from the account's own page, so there's nothing to choose. Warn if the file's last 4 digits match a different account. If they differ from this account's last import, ask me to confirm (a replaced card has a new number). Full account numbers never reach the database or interface, and the files themselves aren't kept.
 
 **Import steps**
 1. Hash the file. If it was imported before, say so and stop.
 2. Parse it, and show a preview: account, date range, new and duplicate counts, and the balance in words ("You owe $512.40"), so a wrong sign is obvious.
-3. On confirm, copy the original to `DATA_DIR/originals/<sha256>.qfx`, then save everything in one database transaction. A failure saves no rows.
+3. On confirm, save everything in one database transaction. A failure saves no rows. The file itself isn't kept: the database has every field the app reads, and its hash.
 
 **Conflicts**
 - Same `FITID`, date and amount: skip as a duplicate.
 - Same `FITID`, different date or amount: if the file lists both versions, they are two transactions, so add both. Otherwise ask: two transactions, use the new version, or keep the old one. Unused versions stay in the table with `replaced_by_id` set, so the same question isn't asked twice. A new version keeps the old one's category.
 - Two imports with a balance for the same date: the newer import wins.
 
-**Undo.** Removes the import, its balance, and any transactions no other import listed. If any of those have a category, say how many first. The saved original stays.
+**Undo.** Removes the import, its balance, and any transactions no other import listed. If any of those have a category, say how many first.
 
 **Credit card signs.** Negative means money owed. Warn if most transactions on a card are positive. If a real card reports its balance backwards, add a per-account setting then.
+
+## Merchants
+
+A merchant has my name for it, one or more patterns, and maybe a category.
+
+- **Matching.** A pattern matches when it appears in the bank's name (or the memo, if there's no name) as whole words, ignoring case and punctuation. The longest matching pattern wins. A pattern belongs to one merchant.
+- **Suggested pattern.** Drop payment service codes such as `SQ *`, words such as `DEBIT CARD PURCHASE`, and everything from the first number on, which is usually a store number, date or reference. I can change it, and I see what it matches before saving.
+- **Linking.** Giving a new bank name the name of a merchant I already have links it to that merchant.
+- **Categories.** A merchant's category goes to all of its transactions, past and future, with `category_source = 'rule'`. Anything `manual`, even "uncategorized", never changes. Changing or deleting the merchant updates or removes only the `rule` ones.
+- Everything is worked out again after each import and each change to a merchant, so the order I do things in doesn't matter.
+
+## Spending
+
+- Each category counts once a month as its net amount, so a refund lowers what I spent instead of counting as income.
+- Categories where `counts_as_flow` is 0 are left out.
+- Uncategorized money counts, with what came in and what went out kept apart. The page says so, because card payments and transfers count twice until they're categorized.
 
 ## Daily history
 
@@ -228,10 +252,12 @@ A recorded balance is an "anchor", treated as the end-of-day balance.
 
 1. **Home:** combined total, change over the selected range, chart (1M, 3M, 1Y, All), and accounts with balance and both dates. Flag accounts whose balance is more than 35 days old. Each has a link to its `update_url`.
 2. **Account:** everything for one account, including updating it. Import accounts have a drop zone for QFX files that says where the next export should start. Manual accounts have a balance form; for cards and loans I type the amount owed, and it's stored as negative. Below that: warnings and coverage gaps, transactions, balance history (with delete for manual balances), imports (with undo) and settings.
-3. **Categories:** add, rename, describe and delete categories. Offers a starter set when there are none.
-4. **Add account:** the only place accounts are created. It opens the new account's page.
+3. **Spending:** one month's spending and income by category, beside the month before, then a total for every month. A category opens its transactions from every account.
+4. **Merchants:** bank names I haven't named yet, most used first, then the ones I have. A merchant can also be named from any transaction.
+5. **Categories:** add, rename, describe and delete categories. Offers a starter set when there are none.
+6. **Add account:** the only place accounts are created. It opens the new account's page.
 
-**Style.** A terminal, drawing on Vim: Gruvbox colors (light and dark, following the system), and keys for the common actions. `?` lists them. The keys matter most for categorizing after an import: Enter opens a type-to-find picker, choosing a category moves to the next uncategorized transaction, and `.` repeats the last choice.
+**Style.** A terminal, drawing on Vim: Gruvbox colors (light and dark, following the system), and keys for the common actions. Wide windows get two columns instead of longer lines. `?` lists the keys. The keys matter most for categorizing after an import: Enter opens a type-to-find picker, choosing a category moves to the next uncategorized transaction, `.` repeats the last choice, and `m` names the merchant.
 
 ## API
 
@@ -244,22 +270,36 @@ A recorded balance is an "anchor", treated as the end-of-day balance.
 | `POST /api/imports/preview` | Parse and report for one account, save nothing |
 | `POST /api/imports`, `DELETE /api/imports/:id` | Save or undo an import |
 | `GET /api/history?from=&to=` | Daily totals, by account, with estimated days marked |
-| `GET /api/accounts/:id/transactions?category=` | Paged list, filtered by a category or `none` |
+| `GET /api/transactions?account=&category=&month=` | Paged list, filtered by account, category (or `none`) and month |
 | `PATCH /api/transactions/:id` | Set the category |
 | `GET`, `POST`, `PATCH`, `DELETE` on `/api/categories` | List (with how many transactions use each) and manage |
+| `GET`, `POST`, `PATCH`, `DELETE` on `/api/merchants` | List (with the bank names that have no merchant) and manage |
+| `GET /api/merchants/matches?pattern=` | What a pattern would match, before saving it |
+| `GET /api/spending?month=` | One month by category, and totals for every month |
 
 **Local security.** Any website open in the browser can try to reach a local server. Reject requests whose `Host` isn't `localhost` or `127.0.0.1` on the app's port, reject changes from any other `Origin`, and don't enable CORS. Limit upload size. Render bank text as text, never HTML.
 
 ## Leaving room for AI
 
-Don't build this in version 1. Just keep the boundaries clean.
+**Built: tools for a local model.** `src/server/mcp.ts` is an MCP server that a chat app on this computer (such as LM Studio) starts over stdin and stdout. There's no port, and it stays out of the web app. `npm run chat` opens it in Pi with a local Ollama model, no other tools and no saved chats, and refuses cloud models.
+
+| Tool | Changes anything? |
+|---|---|
+| `list_categories`, `list_merchants`, `list_unnamed_merchants`, `find_transactions`, `get_spending` | No |
+| `add_categories`, `save_merchants`, `categorize_transactions` | Yes, only with `--allow-changes` |
+
+- Read-only by default, with the database opened read-only.
+- It backs up before the first change of each session, and changes nothing if that fails.
+- It can't delete, run SQL, change a merchant's existing category, take transactions from a merchant I already have, or touch a category marked `manual`.
+- What it sets on a transaction is marked `llm`. That beats the merchant's category, because it's about one purchase, but never mine. Bank names it links are marked `llm` too.
+
+**Later, if it's worth it.** Keep the boundaries clean until then.
 
 - **Kev** (local decision model) returns probabilities for typed questions and doesn't write text. Uses: choosing one category, and whether two merchants match.
-- **Local LLM.** Uses: tidying merchant names and answering questions.
-- Both run as separate local programs, reached through one adapter each, with the address in config. The app must work fully without them.
+- It would run as a separate local program, reached through one adapter, with the address in config. The app must work fully without any model.
 - Low-confidence results go to a review list. Set the cutoff by testing against my own `manual` labels.
-- Merchant lookup order: clean the raw name, check `merchant_aliases`, and only then ask a model.
-- For questions, the LLM writes SQL and SQLite does the math. Use a separate read-only connection with a time limit, and show the query beside the answer.
+- Merchant lookup order: check `merchant_aliases` (see Merchants), and only then ask a model.
+- If the tools can't answer enough questions, let the model write SQL. Use a read-only connection with a time limit, and show the query beside the answer.
 
 ## Build order
 
@@ -274,12 +314,12 @@ Finish and test each phase before the next.
 | 4. History | Calculation and chart | The worked example passes and real balances match the bank |
 | 5. Finish | Coverage gaps, `npm run backup` | A backup restores into an empty `DATA_DIR` |
 | 6. Categories | Manage them, and set them from the transaction list | I can categorize a month of transactions, and a corrected transaction keeps its category |
-| 7. Merchants and rules | Clean up names, group them into merchants, and offer to apply a category to all of a merchant's transactions, including future imports | New imports arrive mostly categorized, and nothing I set by hand changes |
+| 7. Merchants and rules | Clean up names, group them into merchants, and apply a merchant's category to all of its transactions, including future imports | New imports arrive mostly categorized, and nothing I set by hand changes |
 | 8. Spending | Spending and income by category and month, leaving out categories where `counts_as_flow` is 0 | A month's total matches adding it up by hand |
 
 `npm run inspect <file>` prints the tag structure and counts with every value masked, plus safe facts such as the balance's sign and the days between dates, so the output is safe to share. npm echoes the file name first, so copy only what's below the "Safe to share" line. It is built early because banks vary, and real files are the biggest unknown.
 
-`npm run backup [folder]` (default `DATA_DIR/backups`) makes a consistent copy of the database (`VACUUM INTO`) and copies the originals. Don't copy a live database file directly.
+`npm run backup [folder]` (default `DATA_DIR/backups`) makes a consistent copy of the database (`VACUUM INTO`), which is everything the app needs. Don't copy a live database file directly.
 
 **Fixtures to create:** OFX 1.x checking, OFX 2.x savings, credit card with a positive balance owed, everything on one line, two accounts in one file (rejected), two overlapping date ranges, a reused `FITID`, and a Windows-1252 merchant name.
 

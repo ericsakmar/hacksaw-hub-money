@@ -41,6 +41,7 @@ export function deleteCategory(db: Db, id: number): void {
     db.prepare(
       'UPDATE transactions SET category_id = NULL, category_source = NULL, category_confidence = NULL WHERE category_id = ?',
     ).run(id)
+    db.prepare('UPDATE merchants SET category_id = NULL WHERE category_id = ?').run(id)
     db.prepare('DELETE FROM categories WHERE id = ?').run(id)
   })()
 }
@@ -52,6 +53,16 @@ export function categorize(db: Db, transactionId: number, categoryId: number | n
     .prepare("UPDATE transactions SET category_id = ?, category_source = 'manual', category_confidence = NULL WHERE id = ?")
     .run(categoryId, transactionId)
   if (!changes) throw new AppError(404, 'That transaction does not exist.')
+}
+
+/** A local model's choice. It never replaces mine, and a merchant's category never replaces it. */
+export function categorizeByModel(db: Db, transactionId: number, categoryId: number): void {
+  requireCategory(db, categoryId)
+  const source = db.prepare('SELECT category_source FROM transactions WHERE id = ? AND replaced_by_id IS NULL').pluck().get(transactionId)
+  if (source === undefined) throw new AppError(404, 'That transaction does not exist.')
+  if (source === 'manual') throw new AppError(409, 'This one was categorized by hand, so it stays as it is.')
+  db.prepare("UPDATE transactions SET category_id = ?, category_source = 'llm', category_confidence = NULL WHERE id = ?")
+    .run(categoryId, transactionId)
 }
 
 /** For when the bank corrects a transaction: the new version keeps what I said about the old one. */

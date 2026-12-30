@@ -10,8 +10,6 @@ import {
   type accountSchema,
   type balancesSchema,
   type HistoryResponse,
-  type Transaction,
-  type TransactionPage,
 } from '../shared/api.ts'
 import type { Db } from './db/open.ts'
 import { AppError } from './errors.ts'
@@ -149,7 +147,7 @@ export function accountDetail(db: Db, id: number, today: string): AccountDetail 
            SELECT MIN(import_id) AS import_id, transaction_id FROM import_transactions
            GROUP BY transaction_id HAVING COUNT(*) = 1
          ) JOIN transactions t ON t.id = transaction_id
-         WHERE t.account_id = ? AND t.category_id IS NOT NULL
+         WHERE t.account_id = ? AND t.category_id IS NOT NULL AND t.category_source = 'manual'
          GROUP BY import_id`,
       )
       .raw()
@@ -219,30 +217,5 @@ export function history(db: Db, from: string | null, to: string): HistoryRespons
     byAccount: total.byAccount.map(named),
     events: total.events.map(named),
     changeCents: total.changeCents,
-  }
-}
-
-/** `category` is an id, 'none' for uncategorized, or null for everything. */
-export function listTransactions(
-  db: Db,
-  accountId: number,
-  limit: number,
-  offset: number,
-  category: number | 'none' | null = null,
-): TransactionPage {
-  getAccount(db, accountId)
-  const match = category === null ? '' : category === 'none' ? 'AND category_id IS NULL' : 'AND category_id = @category'
-  const where = `FROM transactions WHERE account_id = @accountId AND replaced_by_id IS NULL ${match}`
-  const params = { accountId, ...(typeof category === 'number' ? { category } : {}) }
-  const rows = db
-    .prepare(
-      `SELECT id, posted_on AS postedOn, amount_cents AS cents, raw_name AS name, raw_memo AS memo, raw_type AS type,
-              category_id AS categoryId
-       ${where} ORDER BY posted_on DESC, id DESC LIMIT @limit OFFSET @offset`,
-    )
-    .all({ ...params, limit, offset }) as Transaction[]
-  return {
-    total: db.prepare(`SELECT COUNT(*) ${where}`).pluck().get(params) as number,
-    transactions: rows,
   }
 }
