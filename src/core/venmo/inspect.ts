@@ -1,6 +1,6 @@
 import { shape } from '../qfx/inspect.ts'
 import { FileError } from '../statement.ts'
-import { monthInName, parseVenmo, readVenmoRows } from './parse.ts'
+import { isShortened, monthInName, parseVenmo, readVenmoRows } from './parse.ts'
 
 /** Names Venmo uses in every statement. Anything else could be a value, so it isn't shown. */
 const KNOWN_COLUMNS = new Set([
@@ -22,7 +22,8 @@ export function inspectVenmo(text: string, fileName: string, downloadedOn: strin
     out.push(...header.map((h) => `  ${KNOWN_COLUMNS.has(h) ? h : h ? '(another name)' : '(no name)'}`))
 
     out.push('', `VALUES in ${rows.length} rows (N = digits, A = letters)`)
-    for (const column of ['ID', 'Datetime', 'Amount (total)', 'Beginning Balance', 'Ending Balance'] as const) {
+    out.push(`  ID: ${tally(rows.map((r) => r.ID), idKind)}`)
+    for (const column of ['Datetime', 'Amount (total)', 'Beginning Balance', 'Ending Balance'] as const) {
       out.push(`  ${column}: ${tally(rows.map((r) => r[column]), mask)}`)
     }
     for (const column of ['Type', 'Status', 'Funding Source', 'Destination'] as const) {
@@ -39,6 +40,12 @@ export function inspectVenmo(text: string, fileName: string, downloadedOn: strin
     out.push('', 'RESULT', `  FAILED: ${e instanceof FileError ? e.message : 'unexpected error'}`)
   }
   return out.join('\n')
+}
+
+function idKind(id: string): string {
+  if (isShortened(id)) return 'shortened by a spreadsheet'
+  if (/^\d+$/.test(id)) return 'digits'
+  return /^[A-Za-z0-9]+$/.test(id) ? 'letters and digits' : 'other characters'
 }
 
 function mask(value: string): string {

@@ -127,6 +127,9 @@ function amount(value: string, column: Column): number {
   return cents
 }
 
+/** Spreadsheets save a long number as "4.18E+18", so different transactions can end up with the same ID. */
+export const isShortened = (id: string) => /^\d(?:[.,]\d+)?E\+\d+$/i.test(id)
+
 const isElsewhere = (place: string) => !!place && place.toLowerCase() !== 'venmo balance'
 
 /**
@@ -134,9 +137,9 @@ const isElsewhere = (place: string) => !!place && place.toLowerCase() !== 'venmo
  * came in from there and went straight out, and the Venmo balance never moved.
  */
 function readTransaction(row: VenmoRow): StatementTransaction[] {
-  if (!/^\d+$/.test(row.ID)) {
+  if (isShortened(row.ID)) {
     throw new FileError(
-      "A transaction's ID isn't a whole number. Spreadsheets shorten long IDs when they save, so download a fresh copy.",
+      "A transaction's ID was shortened, which spreadsheets do to long numbers when they save. Download a fresh copy.",
     )
   }
   const postedOn = row.Datetime.slice(0, 10)

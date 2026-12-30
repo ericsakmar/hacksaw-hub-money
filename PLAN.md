@@ -218,7 +218,7 @@ Venmo only exports CSV, one statement a month. It's read into the same shape as 
 - **Not settled.** Only `Complete`, `Issued` and blank (refunds) count. The rest are left out, and the preview says how many.
 - **Check.** Beginning balance plus transactions should equal the ending balance. If not, the preview shows the difference.
 - **Same file twice.** Two quiet months can be identical files, so the hash includes the dates covered.
-- **IDs** must be whole numbers. A spreadsheet that opens and saves the file ruins them, so reject that.
+- **IDs** can be digits, or letters and digits. A spreadsheet that opens and saves the file shortens long numbers to `4.18E+18`, so reject those.
 
 ## Merchants
 
