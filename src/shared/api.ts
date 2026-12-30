@@ -126,6 +126,7 @@ export interface Conflict {
 
 export interface ImportPreview {
   fileName: string
+  format: 'qfx' | 'venmo'
   /** Set when this exact file was imported before. */
   alreadyImported: { accountName: string; importedAt: string } | null
   isCard: boolean

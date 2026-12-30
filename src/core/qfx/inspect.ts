@@ -1,5 +1,6 @@
 import { daysBetween } from '../dates.ts'
-import { extract, parseOfxDate, type QfxFile } from './parse.ts'
+import type { Statement } from '../statement.ts'
+import { extract, parseOfxDate } from './parse.ts'
 import { decodeQfx, findAll, parseSgml, QfxError, type OfxNode } from './sgml.ts'
 
 /** Describes a file without revealing any value in it, so the output is safe to share. */
@@ -54,13 +55,13 @@ function printTags(nodes: OfxNode[], depth: number, out: string[]): void {
 }
 
 /** Runs of digits and letters collapse, so neither the value nor its size shows. */
-function shape(value: string): string {
+export function shape(value: string): string {
   if (/^\d{8}/.test(value)) return value.replace(/\d+|[A-Za-z]+/g, (run) => (/\d/.test(run) ? 'N' : 'A'))
   if (/^[+-]?[\d,]*\.?\d*$/.test(value)) return value.replace(/[\d,]*\d(?=[.]|$)/, 'N').replace(/\.\d+/, '.N')
   return 'text'
 }
 
-function facts(f: QfxFile, ofx: OfxNode): string[] {
+function facts(f: Statement, ofx: OfxNode): string[] {
   const posted = f.transactions.map((t) => t.postedOn).sort()
   const gap = (a: string | null | undefined, b: string | null | undefined) =>
     a && b ? `${daysBetween(a, b)} days` : 'unknown'

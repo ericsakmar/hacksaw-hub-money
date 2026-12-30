@@ -275,6 +275,48 @@ describe('imports', () => {
     expect((await importFile(manual, 'checking-ofx1.qfx')).status).toBe(400)
   })
 
+  describe('Venmo statements', () => {
+    const NOVEMBER = 'VenmoStatement_November_2026.csv'
+    const send = (id: number, name: string, content: string, downloadedOn = '2026-12-03', path = '') => {
+      const f = new FormData()
+      f.set('file', new File([content], name))
+      f.set('accountId', String(id))
+      f.set('downloadedOn', downloadedOn)
+      return call<ImportPreview & { error?: string }>('POST', `/api/imports${path}`, f)
+    }
+    const november = readFileSync(join(FIXTURES, NOVEMBER), 'utf8')
+    const empty = november.replace(/^,41[\s\S]*?(?=^,,,,,,,,,,,,,,,,,\$)/m, '').replace('$50.35', '"$1,100.00"')
+
+    test('imports, keeps its names and works out history', async () => {
+      const id = await newAccount({ name: 'Venmo' })
+      const { data } = await send(id, NOVEMBER, november, '2026-12-03', '/preview')
+      expect(data).toMatchObject({ format: 'venmo', added: 6, duplicates: 0, balance: { asOf: '2026-11-30', cents: 5035 } })
+      expect((await send(id, NOVEMBER, november, '2026-12-03')).status).toBe(201)
+      // The payment a card paid for on the 5th leaves the balance alone
+      expect(await totals('2026-10-31', '2026-11-30')).toMatchObject({
+        '2026-10-31': 110000, '2026-11-02': 112400, '2026-11-05': 112400, '2026-11-09': 106375, '2026-11-30': 5035,
+      })
+      expect((await send(id, NOVEMBER, november, '2026-12-03')).status).toBe(409)
+    })
+
+    test('identical files for different months are different imports', async () => {
+      const id = await newAccount()
+      const quiet = async (month: string, downloadedOn: string) =>
+        (await send(id, `VenmoStatement_${month}_2026.csv`, empty, downloadedOn)).status
+      expect(await quiet('September', '2026-10-02')).toBe(201)
+      expect(await quiet('October', '2026-10-20')).toBe(201) // before the month was over
+      expect(await quiet('October', '2026-11-02')).toBe(201)
+      expect(await quiet('October', '2026-11-02')).toBe(409)
+      await send(id, NOVEMBER, november)
+      expect(await detail(id)).toMatchObject({ gaps: [], mismatches: [] })
+    })
+
+    test('explains a file it cannot take', async () => {
+      const res = await send(await newAccount(), 'other.csv', 'Date,Amount\n', '2026-12-03', '/preview')
+      expect(res).toMatchObject({ status: 400, data: { error: expect.stringContaining("isn't a Venmo statement") } })
+    })
+  })
+
   test('refuses huge uploads', async () => {
     const f = new FormData()
     f.set('file', new File([new Uint8Array(11 * 1024 * 1024)], 'big.qfx'))

@@ -18,9 +18,9 @@ test.each(['2026-12-30', '2028-02-29'])('the sample files import cleanly on %s',
     const accountId = createAccount(db, {
       name, institution: null, kind, updateMethod: 'import', updateUrl: null, closedOn: null, notes: null,
     })
-    const bytes = new TextEncoder().encode(content)
-    expect(previewImport(db, name, bytes, accountId)).toMatchObject({ warnings: [], conflicts: [] })
-    saveImport(db, name, bytes, { accountId, resolutions: {}, confirmedAccount: false })
+    const file = { name, bytes: new TextEncoder().encode(content), downloadedOn: today }
+    expect(previewImport(db, file, accountId)).toMatchObject({ warnings: [], conflicts: [] })
+    saveImport(db, file, { accountId, resolutions: {}, confirmedAccount: false })
     const a = accountDetail(db, accountId, today)
     expect(a).toMatchObject({ issues: 0, stale: false, balanceAsOf: today })
     expect(Math.sign(a.balanceCents!)).toBe(kind === 'credit' ? -1 : 1)

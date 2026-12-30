@@ -18,7 +18,7 @@ test('a backup restores into an empty data folder', () => {
     name: 'Everyday', institution: null, kind: 'checking', updateMethod: 'import', updateUrl: null, closedOn: null, notes: null,
   })
   const file = readFileSync(join(import.meta.dirname, '../../fixtures/checking-ofx1.qfx'))
-  saveImport(db, 'a.qfx', file, { accountId, resolutions: {}, confirmedAccount: false })
+  saveImport(db, { name: 'a.qfx', bytes: file, downloadedOn: '2026-12-28' }, { accountId, resolutions: {}, confirmedAccount: false })
 
   const saved = backup(dir) // while the database is open
   expect(statSync(saved).mode & 0o777).toBe(0o600)

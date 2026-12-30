@@ -2,7 +2,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { z } from 'zod'
-import { today } from '../core/dates.ts'
+import { minDate, today } from '../core/dates.ts'
 import {
   accountSchema, balancesSchema, categorizeSchema, categorySchema, dateSchema, merchantSchema, monthSchema,
   resolutionsSchema,
@@ -119,18 +119,18 @@ export function createApp({ db, ports, webRoot }: AppOptions): Hono {
   })
 
   app.post('/api/imports/preview', async (c) => {
-    const { form, name, bytes } = await upload(c)
-    return c.json(previewImport(db, name, bytes, toId(form.get('accountId'))))
+    const { form, file } = await upload(c)
+    return c.json(previewImport(db, file, toId(form.get('accountId'))))
   })
   app.post('/api/imports', async (c) => {
-    const { form, name, bytes } = await upload(c)
+    const { form, file } = await upload(c)
     let resolutions: unknown
     try {
       resolutions = JSON.parse(String(form.get('resolutions') ?? '{}'))
     } catch {
       throw new AppError(400, 'The request was not valid.')
     }
-    const id = saveImport(db, name, bytes, {
+    const id = saveImport(db, file, {
       accountId: toId(form.get('accountId')),
       resolutions: check(resolutionsSchema, resolutions),
       confirmedAccount: form.get('confirmedAccount') === 'true',
@@ -188,5 +188,10 @@ async function upload(c: Context) {
   const form = await c.req.formData().catch(() => null)
   const file = form?.get('file')
   if (!form || !(file instanceof File)) throw new AppError(400, 'No file was sent.')
-  return { form, name: file.name.slice(0, 255), bytes: new Uint8Array(await file.arrayBuffer()) }
+  const sent = form.get('downloadedOn')
+  const downloadedOn = sent === null ? today() : minDate(check(dateSchema, sent), today())
+  return {
+    form,
+    file: { name: file.name.slice(0, 255), bytes: new Uint8Array(await file.arrayBuffer()), downloadedOn },
+  }
 }

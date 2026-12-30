@@ -64,7 +64,7 @@ export function AccountForm({ account, methodLocked, onSaved, onCancel }: {
         <legend>How you'll update it</legend>
         <label>
           <input type="radio" name="method" checked={method === 'import'} onChange={() => setMethod('import')} />
-          Import QFX files
+          Import files (QFX, or CSV from Venmo)
         </label>
         <label>
           <input type="radio" name="method" checked={method === 'manual'} onChange={() => setMethod('manual')} />

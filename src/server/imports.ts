@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { daysBetween } from '../core/dates.ts'
-import { parseQfx, type QfxFile, type QfxTransaction } from '../core/qfx/parse.ts'
-import { QfxError } from '../core/qfx/sgml.ts'
+import { readStatement } from '../core/read.ts'
+import { FileError, keyOf, type Statement, type StatementTransaction } from '../core/statement.ts'
 import type { Conflict, ImportPreview, Resolution } from '../shared/api.ts'
 import { getAccount } from './accounts.ts'
 import { copyCategory } from './categories.ts'
@@ -19,27 +19,40 @@ interface ExistingRow {
 }
 
 interface Comparison {
-  added: QfxTransaction[]
+  added: StatementTransaction[]
   duplicates: ExistingRow[]
-  conflicts: { key: string; incoming: QfxTransaction; existing: ExistingRow }[]
+  conflicts: { key: string; incoming: StatementTransaction; existing: ExistingRow }[]
   /** Rows we have on days this file covers, that it doesn't list. */
   missing: number
 }
 
-const keyOf = (t: { bankId: string; postedOn: string; cents: number }) =>
-  JSON.stringify([t.bankId, t.postedOn, t.cents])
-const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+/**
+ * Venmo statements have no dates inside, so two quiet months can be identical files.
+ * The dates they cover tell them apart.
+ */
+function hashOf(bytes: Uint8Array, file: Statement): string {
+  const hash = createHash('sha256').update(bytes)
+  if (file.format === 'venmo') hash.update(`\n${file.startOn} ${file.endOn}`)
+  return hash.digest('hex')
+}
 
-function parse(bytes: Uint8Array): QfxFile {
+export interface UploadedFile {
+  name: string
+  bytes: Uint8Array
+  /** The day it was downloaded. Only used when the file itself doesn't say. */
+  downloadedOn: string
+}
+
+function parse({ name, bytes, downloadedOn }: UploadedFile): Statement {
   try {
-    return parseQfx(bytes)
+    return readStatement(bytes, name, downloadedOn)
   } catch (e) {
-    if (e instanceof QfxError) throw new AppError(400, e.message)
+    if (e instanceof FileError) throw new AppError(400, e.message)
     throw e
   }
 }
 
-function compare(db: Db, accountId: number, file: QfxFile): Comparison {
+function compare(db: Db, accountId: number, file: Statement): Comparison {
   const rows = db
     .prepare(
       `SELECT id, bank_id AS bankId, posted_on AS postedOn, amount_cents AS cents, raw_name AS name,
@@ -99,9 +112,9 @@ function importAccount(db: Db, id: number) {
 }
 
 /** Reports what an import would do. Saves nothing. */
-export function previewImport(db: Db, fileName: string, bytes: Uint8Array, accountId: number): ImportPreview {
+export function previewImport(db: Db, upload: UploadedFile, accountId: number): ImportPreview {
   const account = importAccount(db, accountId)
-  const file = parse(bytes)
+  const file = parse(upload)
   const c = compare(db, accountId, file)
   const known = latestLast4(db)
   const previous = known.find((k) => k.accountId === accountId)?.last4
@@ -143,10 +156,12 @@ export function previewImport(db: Db, fileName: string, bytes: Uint8Array, accou
     warnings.push("The bank's start date is long before the first transaction, so coverage starts at the first transaction.")
   }
   if (file.repeated) warnings.push(`${count(file.repeated, 'transaction')} listed twice in this file will be counted once.`)
+  warnings.push(...file.warnings)
 
   return {
-    fileName,
-    alreadyImported: findBefore(db, sha256(bytes)),
+    fileName: upload.name,
+    format: file.format,
+    alreadyImported: findBefore(db, hashOf(upload.bytes, file)),
     isCard: file.isCard,
     last4: file.last4,
     startOn: file.startOn,
@@ -176,11 +191,11 @@ export interface SaveOptions {
   confirmedAccount: boolean
 }
 
-export function saveImport(db: Db, fileName: string, bytes: Uint8Array, options: SaveOptions): number {
+export function saveImport(db: Db, upload: UploadedFile, options: SaveOptions): number {
   const { accountId, resolutions } = options
   importAccount(db, accountId)
-  const file = parse(bytes)
-  const hash = sha256(bytes)
+  const file = parse(upload)
+  const hash = hashOf(upload.bytes, file)
   const before = findBefore(db, hash)
   if (before) throw new AppError(409, `This file was already imported into ${before.accountName}.`)
   const previous = latestLast4(db).find((k) => k.accountId === accountId)?.last4
@@ -196,7 +211,7 @@ export function saveImport(db: Db, fileName: string, bytes: Uint8Array, options:
           `INSERT INTO imports (account_id, file_name, sha256, last4, start_on, end_on, downloaded_on, imported_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(accountId, fileName, hash, file.last4, file.startOn, file.endOn, file.downloadedOn, now).lastInsertRowid,
+        .run(accountId, upload.name, hash, file.last4, file.startOn, file.endOn, file.downloadedOn, now).lastInsertRowid,
     )
     const insert = db.prepare(
       `INSERT INTO transactions (account_id, bank_id, posted_on, amount_cents, raw_type, raw_name, raw_memo, sic)
@@ -204,7 +219,7 @@ export function saveImport(db: Db, fileName: string, bytes: Uint8Array, options:
     )
     const list = db.prepare('INSERT INTO import_transactions (import_id, transaction_id) VALUES (?, ?)')
     const replace = db.prepare('UPDATE transactions SET replaced_by_id = ? WHERE id = ?')
-    const add = (t: QfxTransaction) => {
+    const add = (t: StatementTransaction) => {
       const row = insert.run(accountId, t.bankId, t.postedOn, t.cents, t.type, t.name, t.memo, t.sic)
       list.run(importId, row.lastInsertRowid)
       return Number(row.lastInsertRowid)

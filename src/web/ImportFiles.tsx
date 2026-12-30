@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
+import { today } from '../core/dates.ts'
 import { formatCents } from '../core/money.ts'
 import type { AccountSummary, Conflict, ImportPreview, Resolution } from '../shared/api.ts'
 import { api } from './api.ts'
@@ -25,6 +26,15 @@ function isReady(i: Item): boolean {
 
 let nextId = 1
 
+function uploadForm(file: File, accountId: number): FormData {
+  const form = new FormData()
+  form.set('file', file)
+  form.set('accountId', String(accountId))
+  // Venmo statements don't say when they were downloaded, but the file's own date does
+  form.set('downloadedOn', today(new Date(file.lastModified)))
+  return form
+}
+
 export function ImportFiles({ account, onChange }: { account: AccountSummary; onChange: () => Promise<void> }) {
   const [items, setItems] = useState<Item[]>([])
   const [over, setOver] = useState(false)
@@ -35,9 +45,7 @@ export function ImportFiles({ account, onChange }: { account: AccountSummary; on
 
   async function check(item: Pick<Item, 'id' | 'file'>) {
     patch(item.id, { status: 'checking', error: null })
-    const form = new FormData()
-    form.set('file', item.file)
-    form.set('accountId', String(account.id))
+    const form = uploadForm(item.file, account.id)
     try {
       patch(item.id, { status: 'ready', preview: await api<ImportPreview>('POST', '/imports/preview', form) })
     } catch (e) {
@@ -56,9 +64,7 @@ export function ImportFiles({ account, onChange }: { account: AccountSummary; on
   async function save(ready: Item[]) {
     const saved = new Set<number>()
     for (const item of ready) {
-      const form = new FormData()
-      form.set('file', item.file)
-      form.set('accountId', String(account.id))
+      const form = uploadForm(item.file, account.id)
       form.set('resolutions', JSON.stringify(item.resolutions))
       form.set('confirmedAccount', String(item.confirmedAccount))
       patch(item.id, { status: 'saving', error: null })
@@ -92,7 +98,7 @@ export function ImportFiles({ account, onChange }: { account: AccountSummary; on
         onDrop={drop}
       >
         <p>
-          Drop QFX files for {account.name} here
+          Drop QFX files or Venmo CSV statements for {account.name} here
           <span className="muted">
             {account.transactionsThrough ? <>Start your next export from <b>{shortDate(account.transactionsThrough)}</b></> : 'Export as much history as the bank allows'}
           </span>
@@ -100,7 +106,7 @@ export function ImportFiles({ account, onChange }: { account: AccountSummary; on
         <button type="button" data-key="i" onClick={() => input.current?.click()}>Choose files</button>
         <UpdateLink account={account} />
         <input
-          ref={input} type="file" multiple hidden accept=".qfx,.ofx,.QFX,.OFX"
+          ref={input} type="file" multiple hidden accept=".qfx,.ofx,.csv,.QFX,.OFX,.CSV"
           onChange={(e) => { add(e.target.files ?? []); e.target.value = '' }}
         />
       </div>
@@ -154,7 +160,7 @@ function ImportCard({ item, account, onPatch, onSave, onRemove }: {
       {p && !p.alreadyImported && (
         <>
           <dl>
-            <div><dt>File</dt><dd>{p.isCard ? 'Credit card' : 'Bank account'}{p.last4 && ` ending in ${p.last4}`}</dd></div>
+            <div><dt>File</dt><dd>{p.format === 'venmo' ? 'Venmo statement' : p.isCard ? 'Credit card' : 'Bank account'}{p.last4 && ` ending in ${p.last4}`}</dd></div>
             <div><dt>Covers</dt><dd>{p.startOn && p.endOn ? `${fullDate(p.startOn)} to ${fullDate(p.endOn)}` : 'No dates'}</dd></div>
             <div>
               <dt>Balance</dt>

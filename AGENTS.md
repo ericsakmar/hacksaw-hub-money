@@ -6,7 +6,7 @@ A local-only web app that tracks the combined value of one person's accounts. `P
 
 1. **Local only.** The server listens on `127.0.0.1`. No analytics, CDN assets, remote fonts or other outbound requests.
 2. **Real data stays out of the repo.** The database lives in `DATA_DIR` (default `~/.hacksaw-hub-money`). Tests use the made-up files in `fixtures/` only.
-3. **Never read `DATA_DIR` or a real QFX file**, directly or through the app. If a real file breaks the parser, ask for the output of `npm run inspect`, which is masked.
+3. **Never read `DATA_DIR` or a real bank file** (QFX or Venmo CSV), directly or through the app. If a real file breaks the parser, ask for the output of `npm run inspect`, which is masked.
    That includes the MCP server: never connect it to yourself or any other cloud model, except with a temporary `DATA_DIR`.
 4. **Always set `DATA_DIR` to a temporary folder when you run the app or its scripts**, e.g. `DATA_DIR="$(mktemp -d)" npm run dev`. The default is the owner's real data.
 5. **Bank data is never edited.** Merchants and categories sit beside it. After changing either, `applyMerchants` in `src/server/merchants.ts` works out the rest.
@@ -22,7 +22,7 @@ A local-only web app that tracks the combined value of one person's accounts. `P
 | `npm run demo` | The app on made-up, throwaway data, at http://localhost:4825, with sample files in `demo/` |
 | `npm test` | Vitest |
 | `npm run typecheck` | TypeScript |
-| `npm run inspect <file>` | Masked structure of a QFX file |
+| `npm run inspect <file>` | Masked structure of a QFX or Venmo file |
 | `npm run backup [folder]` | Consistent copy of the database |
 | `npm run chat` | Opens Pi with a local Ollama model and the MCP tools. `-- --demo` uses the running demo's data |
 | `npm run mcp` | Prints the settings that connect another chat app |

@@ -81,6 +81,12 @@ The model is told to ask before it changes anything, but nothing forces it to.
 - Name merchants before asking for totals. A search for "coffee" misses a shop the bank calls `CRNR CFE`.
 - If you use another chat app and you move this folder or update Node, run `npm run mcp` again, because its settings include both locations.
 
+## Venmo
+
+Venmo only exports CSV. Download one month's statement at a time and drop it on the account's page. Keep the name Venmo gives it, such as `VenmoStatement_December_2026.csv`: the file doesn't say which month it covers, so the name has to.
+
+A payment that a bank or card paid for shows up twice, as the money coming in and the payment going out, because it never touched the Venmo balance. Put the "Transfer from" half, and the matching Venmo line in the bank's account, in the Transfer category so it isn't counted twice.
+
 ## When a bank file doesn't import
 
 `npm run inspect <file>` prints the file's structure with the values masked. Share only what's below the "Safe to share" line.

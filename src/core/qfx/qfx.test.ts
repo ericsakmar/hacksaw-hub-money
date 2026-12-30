@@ -73,7 +73,7 @@ test('values may contain a stray <', () => {
 })
 
 describe('inspect', () => {
-  test.each(readdirSync(DIR))('%s shows no values', (file) => {
+  test.each(readdirSync(DIR).filter((f) => f.endsWith('.qfx')))('%s shows no values', (file) => {
     const out = inspectQfx(load(file))
     expect(out).toContain('RESULT')
     for (const secret of [

@@ -8,7 +8,7 @@ A local-only web app that shows the combined value of all my accounts, with hist
 
 1. **Local only.** The server listens on `127.0.0.1`. No analytics, CDN assets, remote fonts or other outbound requests.
 2. **Real data stays out of the repo.** The database lives in `DATA_DIR` (default `~/.hacksaw-hub-money`). Tests use made-up fixtures only.
-3. **Claude Code never reads `DATA_DIR` or a real QFX file.** If a real file breaks the parser, use the masked output of `npm run inspect` (Phase 1). When Claude Code runs the app, it sets `DATA_DIR` to a temporary folder.
+3. **Claude Code never reads `DATA_DIR` or a real bank file (QFX or Venmo CSV).** If a real file breaks the parser, use the masked output of `npm run inspect` (Phase 1). When Claude Code runs the app, it sets `DATA_DIR` to a temporary folder.
 4. **Bank data is never edited.** Merchants and categories sit beside it.
 5. **My choices win.** Nothing automated overwrites a value marked `manual`.
 6. **Money is integer cents.** Parse amounts from strings, never through floats. Debts are negative, so net worth is a plain sum.
@@ -17,7 +17,7 @@ A local-only web app that shows the combined value of all my accounts, with hist
 
 **In**
 - Add, edit and close accounts
-- Import QFX files by drag and drop on the account's own page, several at once
+- Import QFX files, and Venmo's CSV statements, by drag and drop on the account's own page, several at once
 - Undo an import
 - Enter a manual balance with a date (401k, cash and so on; cash purchases aren't tracked)
 - Combined total, account list and history chart
@@ -47,9 +47,9 @@ Use current stable versions. In development, Vite proxies `/api` to the server. 
 src/
   shared/    Zod schemas and types
   server/    index.ts, routes/, db/migrations/
-  core/      qfx/, history.ts, money.ts   (pure functions, no I/O)
+  core/      qfx/, venmo/, history.ts, money.ts   (pure functions, no I/O)
   web/       React app
-fixtures/    made-up QFX files
+fixtures/    made-up bank files
 ```
 
 ## Data model
@@ -71,9 +71,9 @@ CREATE TABLE imports (
   id            INTEGER PRIMARY KEY,
   account_id    INTEGER NOT NULL REFERENCES accounts(id),
   file_name     TEXT NOT NULL,
-  sha256        TEXT NOT NULL UNIQUE,            -- same file twice does nothing
+  sha256        TEXT NOT NULL UNIQUE,            -- same file twice does nothing (Venmo: plus the dates)
   last4         TEXT,                            -- of the account number, to catch a wrong account
-  start_on      TEXT,                            -- DTSTART
+  start_on      TEXT,                            -- DTSTART (Venmo: see below)
   end_on        TEXT,                            -- DTEND
   downloaded_on TEXT,                            -- DTSERVER; that day is only partly covered
   imported_at   TEXT NOT NULL
@@ -206,6 +206,20 @@ If the file has `INVSTMTMSGSRSV1`, say that investment files aren't supported ye
 
 **Credit card signs.** Negative means money owed. Warn if most transactions on a card are positive. If a real card reports its balance backwards, add a per-account setting then.
 
+## Venmo import
+
+Venmo only exports CSV, one statement a month. It's read into the same shape as a QFX file (`src/core/statement.ts`), so duplicates, conflicts, undo and history work the same way. The file's contents decide which reader it gets.
+
+- **Layout.** Two title lines, a header, a row with only the beginning balance, the transactions, and a row with only the ending balance. No ending balance means the file is cut off: reject it.
+- **Dates covered.** The file doesn't say, so the month comes from Venmo's file name. If the month wasn't over when the file was downloaded (the file's modified date, sent by the browser), coverage and the balance stop at that day. With no month in the name, use the first and last transactions and say so.
+- **Transaction dates.** The first 10 characters of `Datetime`, with no time zone shift. One can land a day outside the month, so coverage stretches to include it.
+- **Paid by a bank or card.** The Venmo balance never moves, so it's stored as two transactions: the payment, and a "Transfer from ..." for the same amount with `-funding` after its ID.
+- **Names.** The name is the other person or shop, or the bank for a transfer. The note is the memo.
+- **Not settled.** Only `Complete`, `Issued` and blank (refunds) count. The rest are left out, and the preview says how many.
+- **Check.** Beginning balance plus transactions should equal the ending balance. If not, the preview shows the difference.
+- **Same file twice.** Two quiet months can be identical files, so the hash includes the dates covered.
+- **IDs** must be whole numbers. A spreadsheet that opens and saves the file ruins them, so reject that.
+
 ## Merchants
 
 A merchant has my name for it, one or more patterns, and maybe a category.
@@ -251,7 +265,7 @@ A recorded balance is an "anchor", treated as the end-of-day balance.
 ## Screens
 
 1. **Home:** combined total, change over the selected range, chart (1M, 3M, 1Y, All), and accounts with balance and both dates. Flag accounts whose balance is more than 35 days old. Each has a link to its `update_url`.
-2. **Account:** everything for one account, including updating it. Import accounts have a drop zone for QFX files that says where the next export should start. Manual accounts have a balance form; for cards and loans I type the amount owed, and it's stored as negative. Below that: warnings and coverage gaps, transactions, balance history (with delete for manual balances), imports (with undo) and settings.
+2. **Account:** everything for one account, including updating it. Import accounts have a drop zone for files that says where the next export should start. Manual accounts have a balance form; for cards and loans I type the amount owed, and it's stored as negative. Below that: warnings and coverage gaps, transactions, balance history (with delete for manual balances), imports (with undo) and settings.
 3. **Spending:** one month's spending and income by category, beside the month before, then a total for every month. A category opens its transactions from every account.
 4. **Merchants:** bank names I haven't named yet, most used first, then the ones I have. A merchant can also be named from any transaction.
 5. **Categories:** add, rename, describe and delete categories. Offers a starter set when there are none.
@@ -321,7 +335,7 @@ Finish and test each phase before the next.
 
 `npm run backup [folder]` (default `DATA_DIR/backups`) makes a consistent copy of the database (`VACUUM INTO`), which is everything the app needs. Don't copy a live database file directly.
 
-**Fixtures to create:** OFX 1.x checking, OFX 2.x savings, credit card with a positive balance owed, everything on one line, two accounts in one file (rejected), two overlapping date ranges, a reused `FITID`, and a Windows-1252 merchant name.
+**Fixtures to create:** OFX 1.x checking, OFX 2.x savings, credit card with a positive balance owed, everything on one line, two accounts in one file (rejected), two overlapping date ranges, a reused `FITID`, a Windows-1252 merchant name, and a Venmo statement.
 
 ## Starting prompt for Claude Code
 

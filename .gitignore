@@ -10,7 +10,10 @@ demo/
 *.ofx
 *.QFX
 *.OFX
+*.csv
+*.CSV
 !fixtures/*.qfx
+!fixtures/*.csv
 *.db
 *.db-*
 *.sqlite*

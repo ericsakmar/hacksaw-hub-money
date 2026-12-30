@@ -28,7 +28,7 @@ export function Home() {
     return (
       <section className="empty">
         <h1>Add your first account</h1>
-        <p>Import its history from a QFX file, or type in a balance whenever you like. Everything stays on this computer.</p>
+        <p>Import its history from a QFX file or a Venmo statement, or type in a balance whenever you like. Everything stays on this computer.</p>
         <a className="button primary" href="#/accounts/new">Add an account</a>
       </section>
     )

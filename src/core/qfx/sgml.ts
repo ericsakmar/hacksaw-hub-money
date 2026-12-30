@@ -1,3 +1,5 @@
+import { FileError } from '../statement.ts'
+
 /**
  * Reads OFX 1.x (SGML, where values often have no closing tag) and OFX 2.x (XML)
  * into the same tree.
@@ -9,7 +11,7 @@ export interface OfxNode {
 }
 
 /** Messages must never contain values from the file: `npm run inspect` prints them. */
-export class QfxError extends Error {}
+export class QfxError extends FileError {}
 
 /** Trusts the bytes over the header, which banks often get wrong. */
 export function decodeQfx(bytes: Uint8Array): { text: string; encoding: string } {
