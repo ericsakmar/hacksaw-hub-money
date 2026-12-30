@@ -1,0 +1,16 @@
+node_modules/
+dist/
+demo/
+.DS_Store
+*.log
+.env*
+
+# Real financial data never belongs here
+*.qfx
+*.ofx
+*.QFX
+*.OFX
+!fixtures/*.qfx
+*.db
+*.db-*
+*.sqlite*

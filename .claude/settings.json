@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "deny": ["Read(~/.hacksaw-hub-money/**)", "Edit(~/.hacksaw-hub-money/**)"]
+  }
+}
